@@ -13,6 +13,8 @@ protocol TVWebSocketHandlerDelegate: AnyObject {
     func webSocketDidDisconnect()
     func webSocketDidReadAuthStatus(_ authStatus: TVAuthStatus)
     func webSocketDidReadAuthToken(_ authToken: TVAuthToken)
+    func webSocketDidReceivePong()
+    func webSocketDidLoseViability()
     func webSocketError(_ error: TVCommanderError)
 }
 
@@ -26,12 +28,17 @@ class TVWebSocketHandler {
         switch event {
         case .connected:
             delegate?.webSocketDidConnect()
-        case .cancelled, .disconnected:
+        // peerClosed: the TV closed the TCP connection without a WebSocket close frame.
+        case .cancelled, .disconnected, .peerClosed:
             delegate?.webSocketDidDisconnect()
         case .text(let text):
             handleWebSocketText(text)
         case .binary(let data):
             webSocketDidReadPacket(data)
+        case .pong:
+            delegate?.webSocketDidReceivePong()
+        case .viabilityChanged(false):
+            delegate?.webSocketDidLoseViability()
         case .error(let error):
             delegate?.webSocketError(.webSocketError(error))
         default:

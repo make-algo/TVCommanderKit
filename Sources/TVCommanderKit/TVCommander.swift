@@ -24,11 +24,13 @@ public class TVCommander: WebSocketDelegate {
     private(set) public var isConnected = false
     private let webSocketCreator: TVWebSocketCreator
     private let webSocketHandler = TVWebSocketHandler()
+    private let keepAlive: TVKeepAlive
     private var webSocket: Starscream.WebSocket?
     private var commandQueue = [TVRemoteCommand]()
 
-    init(tvConfig: TVConnectionConfiguration, webSocketCreator: TVWebSocketCreator) {
+    init(tvConfig: TVConnectionConfiguration, webSocketCreator: TVWebSocketCreator, keepAlive: TVKeepAlive = TVKeepAlive()) {
         self.tvConfig = tvConfig
+        self.keepAlive = keepAlive
         self.webSocketCreator = webSocketCreator
         self.webSocketHandler.delegate = self
     }
@@ -130,6 +132,8 @@ public class TVCommander: WebSocketDelegate {
         if commandQueue.count == 1 {
             sendNextQueuedCommandOverWebSocket()
         }
+        // The command is never delayed by this: it only finds out sooner that nobody is listening.
+        keepAlive.checkSoon()
     }
 
     private func sendNextQueuedCommandOverWebSocket() {
@@ -274,6 +278,7 @@ extension TVCommander: TVWebSocketHandlerDelegate {
     }
     
     func webSocketDidDisconnect() {
+        keepAlive.stop()
         isConnected = false
         authStatus = .none
         webSocket = nil
@@ -282,6 +287,9 @@ extension TVCommander: TVWebSocketHandlerDelegate {
     
     func webSocketDidReadAuthStatus(_ authStatus: TVAuthStatus) {
         self.authStatus = authStatus
+        if authStatus == .allowed {
+            startKeepAlive()
+        }
         delegate?.tvCommander(self, didUpdateAuthState: authStatus)
     }
     
@@ -289,6 +297,26 @@ extension TVCommander: TVWebSocketHandlerDelegate {
         tvConfig.token = authToken
     }
     
+    func webSocketDidReceivePong() {
+        keepAlive.didReceivePong()
+    }
+
+    func webSocketDidLoseViability() {
+        keepAlive.checkSoon()
+    }
+
+    private func startKeepAlive() {
+        keepAlive.start(
+            sendPing: { [weak self] in self?.webSocket?.write(ping: Data()) },
+            onDead: { [weak self] in
+                guard let self else { return }
+                self.webSocket?.delegate = nil
+                self.webSocket?.forceDisconnect()
+                self.webSocketDidDisconnect()
+            }
+        )
+    }
+
     func webSocketError(_ error: TVCommanderError) {
         delegate?.tvCommander(self, didEncounterError: error)
     }

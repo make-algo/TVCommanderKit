@@ -42,6 +42,21 @@ final class TVWebSocketHandlerTests: XCTestCase {
         XCTAssertTrue(delegate.didDisconnect)
     }
 
+    func testPeerClosedTreatedAsDisconnect() {
+        handler.didReceive(event: .peerClosed, client: mockClient)
+        XCTAssertTrue(delegate.didDisconnect)
+    }
+
+    func testPongAndLostViabilityAreReported() {
+        handler.didReceive(event: .pong(nil), client: mockClient)
+        XCTAssertTrue(delegate.didReceivePong)
+        handler.didReceive(event: .viabilityChanged(true), client: mockClient)
+        XCTAssertFalse(delegate.didLoseViability)
+        handler.didReceive(event: .viabilityChanged(false), client: mockClient)
+        XCTAssertTrue(delegate.didLoseViability)
+        XCTAssertFalse(delegate.didDisconnect)
+    }
+
     func testReceiveTextWithValidNewAuthPacket() {
         let jsonString = #"{"data":{"clients":[{"attributes":{"name":"VGVzdA=="},"connectTime":1713369027676,"deviceName":"VGVzdA==","id":"502e895e-251f-48ca-b786-0f83b20102c5","isHost":false}],"id":"502e895e-251f-48ca-b786-0f83b20102c5","token":"99999999"},"event":"ms.channel.connect"}"#
         handler.didReceive(event: .text(jsonString), client: mockClient)
@@ -134,6 +149,8 @@ private class MockTVWebSocketHandlerDelegate: TVWebSocketHandlerDelegate {
     var lastAuthStatus: TVAuthStatus?
     var lastAuthToken: String?
     var lastError: TVCommanderError?
+    var didReceivePong = false
+    var didLoseViability = false
 
     func webSocketDidConnect() {
         didConnect = true
@@ -149,6 +166,14 @@ private class MockTVWebSocketHandlerDelegate: TVWebSocketHandlerDelegate {
 
     func webSocketDidReadAuthToken(_ authToken: String) {
         lastAuthToken = authToken
+    }
+
+    func webSocketDidReceivePong() {
+        didReceivePong = true
+    }
+
+    func webSocketDidLoseViability() {
+        didLoseViability = true
     }
 
     func webSocketError(_ error: TVCommanderError) {
