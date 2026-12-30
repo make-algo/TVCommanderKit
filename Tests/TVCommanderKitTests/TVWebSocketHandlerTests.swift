@@ -71,6 +71,19 @@ final class TVWebSocketHandlerTests: XCTestCase {
         XCTAssertEqual(delegate.lastAuthStatus, .allowed)
     }
 
+    func testTokenOfAnotherConnectedClientIsNotTaken() {
+        let withOwnToken = #"{"data":{"clients":[{"attributes":{"name":"T3RoZXI=","token":"11111111"},"connectTime":1713369027000,"deviceName":"T3RoZXI=","id":"other","isHost":false},{"attributes":{"name":"VGVzdA==","token":"99999999"},"connectTime":1713369027676,"deviceName":"VGVzdA==","id":"own","isHost":false}],"id":"own"},"event":"ms.channel.connect"}"#
+        handler.didReceive(event: .text(withOwnToken), client: mockClient)
+        XCTAssertEqual(delegate.lastAuthToken, "99999999")
+    }
+
+    func testAllowedWithoutOwnTokenKeepsTheCurrentOne() {
+        let withoutOwnToken = #"{"data":{"clients":[{"attributes":{"name":"T3RoZXI=","token":"11111111"},"connectTime":1713369027000,"deviceName":"T3RoZXI=","id":"other","isHost":false},{"attributes":{"name":"VGVzdA=="},"connectTime":1713369027676,"deviceName":"VGVzdA==","id":"own","isHost":false}],"id":"own"},"event":"ms.channel.connect"}"#
+        handler.didReceive(event: .text(withoutOwnToken), client: mockClient)
+        XCTAssertNil(delegate.lastAuthToken)
+        XCTAssertEqual(delegate.lastAuthStatus, .allowed)
+    }
+
     func testReceiveTextWithInvalidPacket() {
         let jsonString = "not json"
         handler.didReceive(event: .text(jsonString), client: mockClient)

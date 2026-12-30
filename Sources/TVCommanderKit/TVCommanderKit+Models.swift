@@ -334,6 +334,12 @@ public struct TVAuthResponseBody: Codable {
     public let id: String
     /// New token passed back with an authorized connection
     public let token: TVAuthToken?
+
+    /// The list has every client connected to the TV, each with its own token, in any order.
+    /// Another client's token would make the TV ask for approval on the next connection.
+    var ownClient: TVClient? {
+        clients.first { $0.id == id }
+    }
 }
 
 public enum TVChannelEvent: String, Codable {
